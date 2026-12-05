@@ -8,7 +8,10 @@ import joblib
 import os
 import math
 
-from database import get_db_connection
+try:
+    from .database import get_db_connection
+except ImportError:
+    from database import get_db_connection
 
 
 # --------------------------------
