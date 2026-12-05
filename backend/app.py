@@ -1,11 +1,14 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import pandas as pd
 import joblib
 import os
+import math
+
+from database import get_db_connection
 
 
 # --------------------------------
@@ -95,6 +98,15 @@ class PredictionInput(BaseModel):
     atemp: float
     hum: float
     windspeed: float
+
+
+class CapacityAllocationInput(BaseModel):
+    """Inputs for translating a demand forecast into a fleet action."""
+
+    predicted_demand: int = Field(ge=0, description="Predicted bicycles needed for the selected period")
+    total_fleet: int = Field(gt=0, description="Total bicycles owned or managed by the operator")
+    available_bikes: int = Field(ge=0, description="Bicycles currently available to deploy")
+    safety_buffer_percent: float = Field(default=10, ge=0, le=50, description="Extra reserve above forecast demand")
 
 
 # --------------------------------
@@ -346,21 +358,42 @@ def predict(data: PredictionInput):
 
 
         # --------------------------------
+        # Save prediction to MySQL
+        # --------------------------------
+
+        db = get_db_connection()
+        try:
+            cursor = db.cursor()
+            cursor.execute(
+                """
+                INSERT INTO prediction_history
+                (year, season, month, hour, temperature, humidity,
+                 windspeed, predicted_demand, demand_profile)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    data.year, data.season, data.month, data.hour,
+                    data.temp, data.hum, data.windspeed,
+                    prediction, str(demand_profile)
+                )
+            )
+            db.commit()
+            prediction_record_id = cursor.lastrowid
+            cursor.close()
+        finally:
+            db.close()
+
+        # --------------------------------
         # Return result
         # --------------------------------
 
         return {
-
+            "prediction_id": prediction_record_id,
             "predicted_demand": prediction,
-
             "cluster_number": cluster_number,
-
             "demand_profile": demand_profile,
-
             "recommendation": recommendation,
-
             "status": "Success"
-
         }
 
 
@@ -380,7 +413,262 @@ def predict(data: PredictionInput):
 
 
 # --------------------------------
-# 9. DEMAND ANALYTICS API
+# 9. DYNAMIC CAPACITY ALLOCATION API
+# --------------------------------
+
+@app.post("/api/capacity-allocation")
+def capacity_allocation(data: CapacityAllocationInput):
+    """Calculate deployable bikes, surplus, shortage and fleet utilization."""
+
+    if data.available_bikes > data.total_fleet:
+        raise HTTPException(
+            status_code=400,
+            detail="Available bicycles cannot exceed the total fleet size."
+        )
+
+    # Keep a configurable reserve above the model's predicted demand.
+    buffered_demand = data.predicted_demand * (1 + data.safety_buffer_percent / 100)
+    # Subtract a tiny tolerance so values such as 380 * 1.10 do not
+    # become 419 due to floating-point representation (the target is 418).
+    target_bikes = int(math.ceil(buffered_demand - 1e-9))
+
+    deployable_bikes = data.total_fleet - data.available_bikes
+    additional_needed = max(target_bikes - data.available_bikes, 0)
+    bikes_to_deploy = min(additional_needed, deployable_bikes)
+    surplus_bikes = max(data.available_bikes - target_bikes, 0)
+    remaining_shortage = max(target_bikes - (data.available_bikes + bikes_to_deploy), 0)
+    fleet_capacity_gap = max(target_bikes - data.total_fleet, 0)
+    utilization = round((target_bikes / data.total_fleet) * 100, 2)
+
+    if remaining_shortage > 0:
+        recommendation = (
+            f"Deploy {bikes_to_deploy} additional bicycles; "
+            f"the fleet will still be short by {remaining_shortage}. "
+            "Consider adding temporary capacity or managing demand."
+        )
+        status = "Fleet capacity insufficient"
+    elif bikes_to_deploy > 0:
+        recommendation = f"Deploy {bikes_to_deploy} bicycles to meet the buffered demand target."
+        status = "Additional deployment required"
+    elif surplus_bikes > 0:
+        recommendation = f"Current availability exceeds the target by {surplus_bikes} bicycles. Hold or redistribute the surplus."
+        status = "Surplus availability"
+    else:
+        recommendation = "Current bicycle availability meets the buffered demand target. Maintain the current allocation."
+        status = "Capacity sufficient"
+
+    # --------------------------------
+    # Save capacity allocation to MySQL
+    # --------------------------------
+
+    db = get_db_connection()
+    try:
+        cursor = db.cursor()
+        cursor.execute(
+            """
+            INSERT INTO capacity_allocation
+            (predicted_demand, total_fleet, available_bikes,
+             bikes_to_deploy, surplus, recommendation)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (
+                data.predicted_demand, data.total_fleet,
+                data.available_bikes, bikes_to_deploy,
+                surplus_bikes, recommendation
+            )
+        )
+        db.commit()
+        allocation_record_id = cursor.lastrowid
+        cursor.close()
+    finally:
+        db.close()
+
+    return {
+        "allocation_id": allocation_record_id,
+        "predicted_demand": data.predicted_demand,
+        "safety_buffer_percent": data.safety_buffer_percent,
+        "target_bikes": target_bikes,
+        "total_fleet": data.total_fleet,
+        "available_bikes": data.available_bikes,
+        "deployable_bikes": deployable_bikes,
+        "bikes_to_deploy": bikes_to_deploy,
+        "surplus_bikes": surplus_bikes,
+        "remaining_shortage": remaining_shortage,
+        "fleet_capacity_gap": fleet_capacity_gap,
+        "fleet_utilization_percent": utilization,
+        "status": status,
+        "recommendation": recommendation
+    }
+
+
+# --------------------------------
+# 10. DATABASE HISTORY API
+# --------------------------------
+
+@app.get("/api/history")
+def get_history():
+    """Return the latest saved predictions and capacity allocations."""
+
+    db = get_db_connection()
+    try:
+        cursor = db.cursor(dictionary=True)
+
+        cursor.execute(
+            """
+            SELECT id, year, season, month, hour, temperature, humidity,
+                   windspeed, predicted_demand, demand_profile, created_at
+            FROM prediction_history
+            ORDER BY id DESC
+            LIMIT 100
+            """
+        )
+        predictions = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT id, predicted_demand, total_fleet, available_bikes,
+                   bikes_to_deploy, surplus, recommendation, created_at
+            FROM capacity_allocation
+            ORDER BY id DESC
+            LIMIT 100
+            """
+        )
+        allocations = cursor.fetchall()
+
+        cursor.close()
+        return {
+            "prediction_history": predictions,
+            "capacity_history": allocations
+        }
+    finally:
+        db.close()
+
+
+# --------------------------------
+# 10. MODEL EVALUATION API
+# --------------------------------
+
+@app.get("/api/model-evaluation")
+def model_evaluation():
+    """Compare the saved Random Forest with an hourly-mean baseline on the later 20% of the chronologically sorted dataset."""
+
+    try:
+        evaluation_data = hour_data.copy()
+        evaluation_data = evaluation_data.sort_values(
+            by=["dteday", "hr"]
+        ).reset_index(drop=True)
+
+        # Recreate the exact one-hot encoded model inputs used by training.
+        base_columns = [
+            "yr", "temp", "atemp", "hum", "windspeed",
+            "season", "mnth", "hr", "holiday", "weekday",
+            "workingday", "weathersit"
+        ]
+        categorical_columns = [
+            "season", "mnth", "hr", "holiday",
+            "weekday", "workingday", "weathersit"
+        ]
+
+        model_input = pd.get_dummies(
+            evaluation_data[base_columns],
+            columns=categorical_columns,
+            drop_first=True,
+            dtype=int
+        )
+        model_input = model_input.reindex(
+            columns=demand_features,
+            fill_value=0
+        )
+
+        # Match the chronological 80/20 split used in the training notebook.
+        split_index = int(len(evaluation_data) * 0.8)
+        train_x = model_input.iloc[:split_index]
+        test_x = model_input.iloc[split_index:]
+        train_y = evaluation_data["cnt"].iloc[:split_index]
+        test_y = evaluation_data["cnt"].iloc[split_index:]
+
+        if len(test_y) == 0:
+            raise ValueError("Not enough dataset rows for evaluation.")
+
+        # Random Forest predictions on the later test records.
+        rf_predictions = demand_model.predict(test_x)
+
+        # Simple baseline: average training demand for each hour of the day.
+        hourly_average = (
+            pd.DataFrame({
+                "hour": evaluation_data["hr"].iloc[:split_index],
+                "actual": train_y
+            })
+            .groupby("hour")["actual"]
+            .mean()
+        )
+        baseline_predictions = (
+            evaluation_data["hr"].iloc[split_index:]
+            .map(hourly_average)
+            .to_numpy()
+        )
+
+        actual_values = test_y.to_numpy(dtype=float)
+        rf_values = [float(value) for value in rf_predictions]
+        baseline_values = [float(value) for value in baseline_predictions]
+
+        def calculate_metrics(actual, predicted):
+            errors = [
+                float(a) - float(p)
+                for a, p in zip(actual, predicted)
+            ]
+            mae = sum(abs(error) for error in errors) / len(errors)
+            rmse = math.sqrt(
+                sum(error ** 2 for error in errors) / len(errors)
+            )
+            return {
+                "mae": round(mae, 2),
+                "rmse": round(rmse, 2)
+            }
+
+        rf_metrics = calculate_metrics(actual_values, rf_values)
+        baseline_metrics = calculate_metrics(
+            actual_values,
+            baseline_values
+        )
+
+        # A small sample supports an actual-vs-predicted frontend chart.
+        sample_size = min(48, len(test_y))
+        sample = []
+        test_rows = evaluation_data.iloc[split_index:split_index + sample_size]
+
+        for index, (_, row) in enumerate(test_rows.iterrows()):
+            sample.append({
+                "date": str(row["dteday"]),
+                "hour": int(row["hr"]),
+                "actual": round(float(actual_values[index]), 2),
+                "random_forest": round(rf_values[index], 2),
+                "baseline": round(baseline_values[index], 2)
+            })
+
+        return {
+            "status": "Success",
+            "method": "Chronological 80/20 split",
+            "baseline_description": "Average historical demand for the same hour, calculated from the training portion only",
+            "training_records": int(split_index),
+            "testing_records": int(len(test_y)),
+            "training_end_date": str(evaluation_data.iloc[split_index - 1]["dteday"]),
+            "testing_start_date": str(evaluation_data.iloc[split_index]["dteday"]),
+            "testing_end_date": str(evaluation_data.iloc[-1]["dteday"]),
+            "random_forest": rf_metrics,
+            "baseline": baseline_metrics,
+            "sample": sample
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+
+# --------------------------------
+# 11. DEMAND ANALYTICS API
 # --------------------------------
 
 @app.get("/api/analytics")
@@ -388,8 +676,7 @@ def analytics():
 
     try:
 
-        # Hourly average demand
-
+        # 1. Hourly average demand
         hourly = (
             hour_data
             .groupby("hr")["cnt"]
@@ -398,9 +685,7 @@ def analytics():
             .reset_index()
         )
 
-
-        # Monthly average demand
-
+        # 2. Monthly average demand
         monthly = (
             day_data
             .groupby("mnth")["cnt"]
@@ -409,9 +694,7 @@ def analytics():
             .reset_index()
         )
 
-
-        # Weekday average demand
-
+        # 3. Weekday average demand
         weekday = (
             day_data
             .groupby("weekday")["cnt"]
@@ -420,9 +703,7 @@ def analytics():
             .reset_index()
         )
 
-
-        # Weather-wise average demand
-
+        # 4. Weather-wise average demand
         weather = (
             day_data
             .groupby("weathersit")["cnt"]
@@ -431,34 +712,42 @@ def analytics():
             .reset_index()
         )
 
+        # 5. Demand profile distribution using the existing K-Means model
+        clustering_data = hour_data[cluster_features].copy()
+        clustering_data = clustering_data.dropna()
 
+        scaled_data = scaler.transform(clustering_data)
+        cluster_predictions = kmeans.predict(scaled_data)
+
+        profile_names = [
+            cluster_mapping[int(cluster)]
+            for cluster in cluster_predictions
+        ]
+
+        profile_counts = pd.Series(profile_names).value_counts()
+        total_observations = len(profile_names)
+
+        demand_distribution = []
+
+        for profile, count in profile_counts.items():
+            demand_distribution.append({
+                "profile": str(profile),
+                "count": int(count),
+                "percentage": round(
+                    (int(count) / total_observations) * 100, 2
+                ) if total_observations else 0
+            })
+
+        # 6. Return all analytics
         return {
-
-            "hourly_demand":
-                hourly.to_dict(
-                    orient="records"
-                ),
-
-            "monthly_demand":
-                monthly.to_dict(
-                    orient="records"
-                ),
-
-            "weekday_demand":
-                weekday.to_dict(
-                    orient="records"
-                ),
-
-            "weather_demand":
-                weather.to_dict(
-                    orient="records"
-                )
-
+            "hourly_demand": hourly.to_dict(orient="records"),
+            "monthly_demand": monthly.to_dict(orient="records"),
+            "weekday_demand": weekday.to_dict(orient="records"),
+            "weather_demand": weather.to_dict(orient="records"),
+            "demand_profile_distribution": demand_distribution
         }
 
-
     except Exception as e:
-
         raise HTTPException(
             status_code=500,
             detail=str(e)

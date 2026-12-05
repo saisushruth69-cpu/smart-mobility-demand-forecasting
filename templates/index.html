@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,6 +9,63 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css" />
+
+  <style>
+    .history-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}
+    .history-grid{display:grid;grid-template-columns:1fr;gap:18px}
+    .history-card{min-width:0}
+    .history-table-wrap{width:100%;overflow-x:auto}
+    .history-table{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}
+    .history-table th,.history-table td{padding:13px 10px;text-align:left;border-bottom:1px solid #dfe4da;vertical-align:top}
+    .history-table th{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#667064;font-weight:700}
+    .history-table td{color:#293128;font-weight:500}
+    .history-table td:last-child{min-width:145px;white-space:normal;line-height:1.5}
+    .history-empty{text-align:center;color:#667064;padding:22px!important}
+    .history-toolbar .btn{cursor:pointer}
+    body.theme-dark .history-table th{color:#c0c9ba}
+    body.theme-dark .history-table td{color:#f0f4eb}
+    body.theme-dark .history-table th,body.theme-dark .history-table td{border-bottom-color:#485146}
+    body.theme-dark .history-empty{color:#c0c9ba}
+    body.theme-dark #historyStatus{color:#c0c9ba}
+    body:not(.theme-dark) #historyStatus{color:#596454}
+    @media(min-width:900px){.history-grid{grid-template-columns:1fr 1fr}}
+    @media(max-width:600px){.history-toolbar{align-items:flex-start;flex-direction:column}.history-table{font-size:11px}}
+
+    .evaluation-status-row{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0 0 18px}
+    .evaluation-status-row .btn{cursor:pointer}
+    .evaluation-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+    .evaluation-metric-card{display:flex;flex-direction:column;gap:8px}
+    .evaluation-label{font-size:10px;letter-spacing:.08em;font-weight:700;color:var(--muted,#667064)}
+    .evaluation-metric-card strong{font-family:Manrope,sans-serif;font-size:clamp(25px,3vw,36px);line-height:1.1;color:var(--text,#293128)}
+    .evaluation-metric-card small,.evaluation-note{font-size:11px;line-height:1.5;color:var(--muted,#667064)}
+    .evaluation-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}
+    .evaluation-bars{display:flex;flex-direction:column;gap:18px;padding:12px 0}
+    .evaluation-bar-group{display:grid;grid-template-columns:58px 1fr 54px;gap:10px;align-items:center;font-size:12px}
+    .evaluation-bar-track{height:11px;border-radius:20px;background:#e8ece4;overflow:hidden}
+    .evaluation-bar-fill{height:100%;border-radius:20px;display:block}
+    .evaluation-bar-fill.rf{background:#83a96d}
+    .evaluation-bar-fill.base{background:#d7a84e}
+    .evaluation-details{display:grid;gap:0}
+    .evaluation-details div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--border,#e5e7e1);font-size:12px}
+    .evaluation-details span{color:var(--muted,#667064)}
+    .evaluation-details strong{text-align:right;color:var(--text,#293128)}
+    .evaluation-sample-card{margin-top:0}
+    .evaluation-chart-legend{display:flex;flex-wrap:wrap;gap:18px;font-size:11px;margin:6px 0 12px;color:var(--muted,#667064)}
+    .evaluation-chart-legend span{display:flex;align-items:center;gap:6px}
+    .evaluation-chart-legend i{width:17px;height:3px;display:inline-block;border-radius:3px}
+    .legend-actual{background:#83a96d}.legend-rf{background:#477db5}.legend-baseline{background:#d7a84e}
+    .evaluation-line-chart{width:100%;overflow:hidden;min-height:190px}
+    .evaluation-line-chart svg{display:block;width:100%;height:auto;overflow:visible}
+    body.theme-dark .evaluation-label,body.theme-dark .evaluation-note,body.theme-dark .evaluation-chart-legend{color:#c0c9ba}
+    body.theme-dark .evaluation-metric-card strong,body.theme-dark .evaluation-details strong{color:#f0f4eb}
+    body.theme-dark .evaluation-details div{border-bottom-color:#485146}
+    body.theme-dark .evaluation-details span{color:#c0c9ba}
+    body.theme-dark .evaluation-bar-track{background:#343d33}
+    @media(max-width:900px){.evaluation-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.evaluation-grid{grid-template-columns:1fr}}
+    @media(max-width:560px){.evaluation-status-row{align-items:flex-start;flex-direction:column}.evaluation-metrics{grid-template-columns:1fr 1fr}.evaluation-details div{font-size:11px}}
+
+  </style>
+
 </head>
 <body>
   <header class="site-header">
@@ -19,6 +77,8 @@
       <a href="#home">Overview</a>
       <a href="#forecast">Forecast</a>
       <a href="#insights">Insights</a>
+      <a href="#model-evaluation">Model evaluation</a>
+      <a href="#history">History</a>
       <a href="#about">About</a>
     </nav>
     <div class="header-actions">
@@ -70,21 +130,25 @@
             <label>Month<select name="month"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12" selected>December</option></select></label>
             <label>Hour<select name="hour"></select></label>
           </div>
+
           <div class="form-row three">
             <label>Season<select name="season"><option value="1">Spring</option><option value="2">Summer</option><option value="3" selected>Fall</option><option value="4">Winter</option></select></label>
             <label>Weekday<select name="weekday"><option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6" selected>Saturday</option></select></label>
             <label>Weather<select name="weathersit"><option value="1">Clear</option><option value="2">Mist / cloudy</option><option value="3">Light rain / snow</option><option value="4">Heavy rain / storm</option></select></label>
           </div>
+
           <div class="form-row four">
             <label>Holiday<select name="holiday"><option value="0" selected>No</option><option value="1">Yes</option></select></label>
             <label>Working day<select name="workingday"><option value="1" selected>Yes</option><option value="0">No</option></select></label>
             <label>Temperature<input name="temp" type="number" min="0" max="1" step="0.01" value="0.50" /></label>
             <label>Feels like<input name="atemp" type="number" min="0" max="1" step="0.01" value="0.50" /></label>
           </div>
+
           <div class="form-row two">
             <label>Humidity<input name="hum" type="number" min="0" max="1" step="0.01" value="0.55" /></label>
             <label>Wind speed<input name="windspeed" type="number" min="0" max="1" step="0.01" value="0.20" /></label>
           </div>
+
           <button class="btn btn-green submit-btn" type="submit"><span>Calculate demand</span><span>→</span></button>
           <p class="form-status" id="formStatus">Ready.</p>
         </form>
@@ -98,6 +162,32 @@
           <div class="result-line"><span>Recommended action</span><strong id="recommendationValue">—</strong></div>
         </aside>
       </div>
+
+      <section class="capacity-planner" id="capacityPlanner" hidden>
+        <div class="capacity-heading">
+          <div><p class="eyebrow">FLEET OPERATIONS</p><h3>Turn the forecast into an allocation plan.</h3></div>
+          <p>Use your real fleet figures to calculate how many bicycles can be deployed, held back or are still needed.</p>
+        </div>
+
+        <form id="capacityForm" class="capacity-form">
+          <label>Total fleet size<input name="total_fleet" type="number" min="1" step="1" value="500" required /></label>
+          <label>Currently available<input name="available_bikes" type="number" min="0" step="1" value="400" required /></label>
+          <label>Safety buffer (%)<input name="safety_buffer_percent" type="number" min="0" max="50" step="1" value="10" required /></label>
+          <button class="btn btn-dark" type="submit">Calculate allocation <span>→</span></button>
+        </form>
+
+        <p class="capacity-status" id="capacityStatus">Run a demand forecast first to enable capacity planning.</p>
+
+        <div class="capacity-results" id="capacityResults" hidden>
+          <div class="capacity-metrics">
+            <article><span>Target bicycles</span><strong id="capacityTarget">—</strong></article>
+            <article><span>Deploy now</span><strong id="capacityDeploy">—</strong></article>
+            <article><span>Surplus</span><strong id="capacitySurplus">—</strong></article>
+            <article><span>Fleet utilization</span><strong id="capacityUtilization">—</strong></article>
+          </div>
+          <div class="capacity-recommendation"><span id="capacityResultStatus">ALLOCATION RESULT</span><p id="capacityRecommendation">—</p><small id="capacityShortage"></small></div>
+        </div>
+      </section>
     </section>
 
     <section class="insights section" id="insights">
@@ -105,17 +195,173 @@
         <div><p class="eyebrow">INSIGHTS</p><h2>What demand looks like.</h2></div>
         <p>These charts are calculated from the dataset already connected to your project.</p>
       </div>
+
       <div class="insight-grid">
-        <article class="chart-card large"><div class="card-head"><div><span>HOURLY</span><h3>Average demand by hour</h3></div><span class="card-unit">bikes</span></div><div id="hourChart" class="bar-chart"></div></article>
-        <article class="chart-card"><div class="card-head"><div><span>WEEKDAY</span><h3>Average demand</h3></div></div><div id="weekdayChart" class="mini-bars"></div></article>
-        <article class="chart-card"><div class="card-head"><div><span>WEATHER</span><h3>Demand by condition</h3></div></div><div id="weatherChart" class="mini-bars"></div></article>
+        <article class="chart-card large">
+          <div class="card-head">
+            <div><span>HOURLY</span><h3>Average demand by hour</h3></div>
+            <span class="card-unit">bikes</span>
+          </div>
+          <div id="hourChart" class="bar-chart"></div>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-head">
+            <div><span>WEEKDAY</span><h3>Average demand</h3></div>
+          </div>
+          <div id="weekdayChart" class="mini-bars"></div>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-head">
+            <div><span>WEATHER</span><h3>Demand by condition</h3></div>
+          </div>
+          <div id="weatherChart" class="mini-bars"></div>
+        </article>
+
+        <!-- New demand profile distribution chart -->
+        <article class="chart-card">
+          <div class="card-head">
+            <div>
+              <span>CLUSTERING</span>
+              <h3>Demand profile distribution</h3>
+            </div>
+            <span class="card-unit">%</span>
+          </div>
+          <div id="demandProfileChart" class="mini-bars"></div>
+        </article>
+      </div>
+    </section>
+
+
+
+    <section class="evaluation-section section" id="model-evaluation">
+      <div class="section-heading">
+        <div><p class="eyebrow">MODEL PERFORMANCE</p><h2>Does the model outperform a simple baseline?</h2></div>
+        <p>Evaluation uses a chronological 80/20 split. The baseline is the training-period average demand for the same hour.</p>
+      </div>
+
+      <div class="evaluation-status-row">
+        <span id="evaluationStatus" class="form-status" aria-live="polite">Loading model evaluation…</span>
+        <button class="btn btn-dark" id="refreshEvaluation" type="button">Refresh evaluation <span>↻</span></button>
+      </div>
+
+      <div class="evaluation-metrics">
+        <article class="chart-card evaluation-metric-card">
+          <span class="evaluation-label">RANDOM FOREST · MAE</span>
+          <strong id="rfMae">—</strong>
+          <small>Average absolute prediction error</small>
+        </article>
+        <article class="chart-card evaluation-metric-card">
+          <span class="evaluation-label">BASELINE · MAE</span>
+          <strong id="baselineMae">—</strong>
+          <small>Average absolute prediction error</small>
+        </article>
+        <article class="chart-card evaluation-metric-card">
+          <span class="evaluation-label">RANDOM FOREST · RMSE</span>
+          <strong id="rfRmse">—</strong>
+          <small>Penalizes larger prediction errors</small>
+        </article>
+        <article class="chart-card evaluation-metric-card">
+          <span class="evaluation-label">BASELINE · RMSE</span>
+          <strong id="baselineRmse">—</strong>
+          <small>Penalizes larger prediction errors</small>
+        </article>
+      </div>
+
+      <div class="evaluation-grid">
+        <article class="chart-card">
+          <div class="card-head"><div><span>ERROR COMPARISON</span><h3>Lower error is better</h3></div></div>
+          <div id="evaluationBars" class="evaluation-bars">
+            <p>Waiting for evaluation data…</p>
+          </div>
+          <p class="evaluation-note">MAE and RMSE are measured in bicycles. Both are calculated on the same later test records.</p>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-head"><div><span>TEST DESIGN</span><h3>Evaluation coverage</h3></div></div>
+          <div class="evaluation-details">
+            <div><span>Training records</span><strong id="evaluationTrainingRecords">—</strong></div>
+            <div><span>Testing records</span><strong id="evaluationTestingRecords">—</strong></div>
+            <div><span>Testing period</span><strong id="evaluationTestingPeriod">—</strong></div>
+            <div><span>Method</span><strong id="evaluationMethod">—</strong></div>
+          </div>
+          <p class="evaluation-note" id="baselineDescription"></p>
+        </article>
+      </div>
+
+      <article class="chart-card evaluation-sample-card">
+        <div class="card-head">
+          <div><span>HELD-OUT TEST SAMPLE</span><h3>Actual vs predicted demand</h3></div>
+          <span class="card-unit">bikes · first 48 test records</span>
+        </div>
+        <div class="evaluation-chart-legend">
+          <span><i class="legend-actual"></i>Actual</span>
+          <span><i class="legend-rf"></i>Random Forest</span>
+          <span><i class="legend-baseline"></i>Baseline</span>
+        </div>
+        <div id="evaluationLineChart" class="evaluation-line-chart">
+          <p>Waiting for evaluation data…</p>
+        </div>
+        <p class="evaluation-note">The chart shows a sample of the later test period, not training predictions.</p>
+      </article>
+    </section>
+
+    <section class="history-section section" id="history">
+      <div class="section-heading">
+        <div><p class="eyebrow">DATABASE</p><h2>Your recent activity.</h2></div>
+        <p>Prediction and capacity allocation records saved in the RideFlow MySQL database.</p>
+      </div>
+
+      <div class="history-toolbar">
+        <span id="historyStatus" class="form-status" aria-live="polite">Loading saved records…</span>
+        <button class="btn btn-dark" id="refreshHistory" type="button">Refresh history <span>↻</span></button>
+      </div>
+
+      <div class="history-grid">
+        <article class="chart-card history-card">
+          <div class="card-head">
+            <div><span>FORECAST RECORDS</span><h3>Recent predictions</h3></div>
+            <span class="card-unit" id="predictionHistoryCount">0 records</span>
+          </div>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr><th>Date &amp; time</th><th>Hour</th><th>Demand</th><th>Profile</th></tr>
+              </thead>
+              <tbody id="predictionHistoryBody">
+                <tr><td colspan="4">Loading predictions…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="chart-card history-card">
+          <div class="card-head">
+            <div><span>FLEET OPERATIONS</span><h3>Capacity history</h3></div>
+            <span class="card-unit" id="capacityHistoryCount">0 records</span>
+          </div>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr><th>Date &amp; time</th><th>Demand</th><th>Deploy</th><th>Recommendation</th></tr>
+              </thead>
+              <tbody id="capacityHistoryBody">
+                <tr><td colspan="4">Loading allocations…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
       </div>
     </section>
 
     <section class="about section" id="about">
       <div class="about-number">01</div>
       <div><p class="eyebrow">ABOUT</p><h2>Forecast demand.<br>Plan availability.</h2></div>
-      <div class="about-copy"><p>The system uses historical bicycle usage data and an ML demand model to estimate how many bikes are likely to be needed for a given set of conditions.</p><p>A clustering layer adds a demand profile and translates the prediction into an operational availability recommendation.</p></div>
+      <div class="about-copy">
+        <p>The system uses historical bicycle usage data and an ML demand model to estimate how many bikes are likely to be needed for a given set of conditions.</p>
+        <p>A clustering layer adds a demand profile and translates the prediction into an operational availability recommendation.</p>
+      </div>
     </section>
   </main>
 

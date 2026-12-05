@@ -24,3 +24,104 @@ body.theme-dark .result-card{background:#b9f36c;color:#171916}
 body.theme-dark footer{background:#101310;color:#aeb5aa}
 body.theme-dark .text-link{color:#e6e9e3;border-color:#555c53}
 body.theme-dark .btn-dark{background:#b9f36c;color:#171916}body.theme-dark .btn-dark:hover{background:#c8ff82;color:#171916}body.theme-dark .btn-outline{color:#f4f5f0;border-color:#555c53}
+
+
+/* Dynamic capacity allocation planner */
+.capacity-planner{margin-top:28px;padding:30px;border:1px solid var(--line);background:#f7f8f3}
+.capacity-planner[hidden],.capacity-results[hidden]{display:none}
+.capacity-heading{display:grid;grid-template-columns:1.1fr 1fr;gap:30px;align-items:end;margin-bottom:24px}
+.capacity-heading .eyebrow{margin-bottom:10px}
+.capacity-heading h3{font:800 clamp(25px,3vw,38px)/1.05 Manrope,sans-serif;letter-spacing:-1.5px;margin:0;max-width:520px}
+.capacity-heading>p{color:var(--muted);font-size:13px;line-height:1.6;margin:0}
+.capacity-form{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:14px;align-items:end}
+.capacity-form label{min-width:0}
+.capacity-form .btn{min-height:44px;white-space:nowrap}
+.capacity-status{font-size:12px;color:var(--muted);margin:15px 0 0}
+.capacity-results{margin-top:22px}
+.capacity-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.capacity-metrics article{background:#fff;border:1px solid var(--line);padding:17px}
+.capacity-metrics article span{display:block;color:#777d73;font-size:10px;text-transform:uppercase;letter-spacing:.8px;margin-bottom:9px}
+.capacity-metrics article strong{font:800 27px Manrope,sans-serif;letter-spacing:-1px}
+.capacity-recommendation{margin-top:12px;padding:18px 20px;background:#e8efdf;border-left:4px solid #759a52}
+.capacity-recommendation>span{font-size:10px;font-weight:800;letter-spacing:1px;color:#56684a}
+.capacity-recommendation p{font-weight:700;margin:8px 0;color:#263d22}
+.capacity-recommendation small{color:#586451}
+body.theme-dark .capacity-planner{background:#202420;border-color:#3a4138}
+body.theme-dark .capacity-metrics article{background:#171a17;border-color:#3a4138}
+body.theme-dark .capacity-metrics article span{color:#aab1a7}
+body.theme-dark .capacity-recommendation{background:#303b2b;border-color:#91b76c}
+body.theme-dark .capacity-recommendation p,body.theme-dark .capacity-recommendation small,body.theme-dark .capacity-recommendation>span{color:#e3ecd9}
+@media(max-width:900px){.capacity-heading{grid-template-columns:1fr}.capacity-form{grid-template-columns:repeat(2,1fr)}.capacity-metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.capacity-planner{padding:20px}.capacity-form,.capacity-metrics{grid-template-columns:1fr}.capacity-form .btn{width:100%}}
+
+/* Improved analytics bars */
+.mini-fill {
+  display: block;
+  height: 100%;
+  border-radius: 10px;
+  transition: width 0.5s ease;
+}
+
+/* Demand profile distribution */
+#demandProfileChart {
+  gap: 19px;
+}
+
+#demandProfileChart .mini-row {
+  grid-template-columns: 95px minmax(50px, 1fr) 58px;
+  gap: 12px;
+}
+
+#demandProfileChart .mini-track {
+  height: 10px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+#demandProfileChart .mini-row:nth-of-type(1) .mini-fill {
+  background: #79a96b;
+}
+
+#demandProfileChart .mini-row:nth-of-type(2) .mini-fill {
+  background: #e6b957;
+}
+
+#demandProfileChart .mini-row:nth-of-type(3) .mini-fill {
+  background: #e87965;
+}
+
+#demandProfileChart .mini-value {
+  font-weight: 700;
+  font-size: 11px;
+}
+
+#demandProfileChart small {
+  color: var(--muted);
+  margin-top: -13px;
+  padding-left: 107px;
+}
+
+/* Dark theme */
+body.theme-dark #demandProfileChart .mini-track {
+  background: #343a33;
+}
+
+body.theme-dark #demandProfileChart .mini-value {
+  color: #e0e5dc;
+}
+
+body.theme-dark #demandProfileChart small {
+  color: #aab1a7;
+}
+
+/* Mobile layout */
+@media (max-width: 560px) {
+  #demandProfileChart .mini-row {
+    grid-template-columns: 85px minmax(40px, 1fr) 55px;
+    gap: 8px;
+  }
+
+  #demandProfileChart small {
+    padding-left: 93px;
+  }
+}
